@@ -1,7 +1,7 @@
 {
-  "name": "Risk Security Services – PPA Training",
-  "short_name": "PPA Training",
-  "description": "Révision de l'examen théorique du permis de port d'armes",
+  "name": "Risk Security Services – Risk Training",
+  "short_name": "Risk Training",
+  "description": "Formation et évaluation interne",
   "lang": "fr-CH",
   "start_url": "./",
   "scope": "./",
