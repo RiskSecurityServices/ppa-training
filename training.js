@@ -6,7 +6,7 @@ let recoveryPending=new URLSearchParams(location.hash.slice(1)).get('type')==='r
 if(db)db.auth.onAuthStateChange((event)=>{if(event==='PASSWORD_RECOVERY'){recoveryPending=true;recovery();}});
 const el=(tag,txt,parent=root)=>{const n=document.createElement(tag);if(txt!=null)n.textContent=txt;parent.append(n);return n};
 const section=(title,parent=root)=>{let s=el('section',null,parent);el('h2',title,s);return s};
-const msg=(t='')=>notice.textContent=t;
+const msg=(t='')=>{notice.textContent=t;notice.hidden=!t;if(t){notice.setAttribute('role','status');notice.scrollIntoView({block:'nearest',behavior:'smooth'});}};
 const run=async fn=>{if(busy)return;busy=true;msg();try{await fn()}catch(e){msg(e.message||String(e))}finally{busy=false}};
 const button=(p,t,fn,primary=false)=>{let b=el('button',t,p);b.type='button';if(primary)b.className='primary';b.onclick=()=>run(fn);return b};
 const field=(p,t,type='text')=>{let l=el('label',t,p),i=el(type==='textarea'?'textarea':'input',null,l);if(type!=='textarea')i.type=type;return i};
@@ -21,7 +21,22 @@ function login(){profile=null;logout.hidden=true;root.replaceChildren();let s=se
 function recovery(){root.replaceChildren();logout.hidden=true;let s=section('Définir un nouveau mot de passe');let p=field(s,'Nouveau mot de passe','password'),c=field(s,'Confirmer le mot de passe','password');p.autocomplete=c.autocomplete='new-password';button(s,'Enregistrer le nouveau mot de passe',async()=>{if(p.value.length<12)throw Error('Utilisez au moins 12 caractères.');if(p.value!==c.value)throw Error('Les mots de passe ne correspondent pas.');await unwrap(db.auth.updateUser({password:p.value}));p.value=c.value='';await unwrap(db.auth.signOut());recoveryPending=false;login();msg('Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.');},true);}
 async function boot(){let {session}=await unwrap(db.auth.getSession());if(recoveryPending&&session){recovery();return}if(!session){login();return}profile=await unwrap(db.from('profiles').select('*').eq('id',session.user.id).maybeSingle());if(!profile?.active||!['admin','agent'].includes(profile.role)){await db.auth.signOut();login();throw Error('Compte non autorisé ou inactif.')}logout.hidden=false;await dashboard()}
 async function load(){let tables=['assignments','attempts','results'];if(profile.role==='admin')tables.push('profiles','questionnaires','questions','answers');let values=await Promise.all(tables.map(rows));data=Object.fromEntries(tables.map((t,i)=>[t,values[i]]));}
-function shell(){root.replaceChildren();el('h2',`Bonjour ${name(profile)}`);let n=el('nav');button(n,'Tableau de bord',dashboard);let a=el('a','Révision PPA / examens blancs',n);a.href='ppa.html';if(profile.role==='admin'){button(n,'Agents',agents);button(n,'Questionnaires',questionnaires);button(n,'Attributions',assignments);button(n,'Corrections',corrections);button(n,'Résultats / exports',results)}else{button(n,'Mes examens',agentExams);button(n,'Mes résultats',results)}}
+function shell(){root.replaceChildren();el('h2',`Bonjour ${name(profile)}`);let n=el('nav');button(n,'Tableau de bord',dashboard);let a=el('a','Révision PPA / examens blancs',n);a.href='ppa.html';if(profile.role==='admin'){button(n,'Agents',agents);button(n,'Questionnaires',questionnaires);button(n,'Attributions',assignments);button(n,'Corrections',corrections);button(n,'Résultats / exports',results)}else{button(n,'Mes examens',agentExams);button(n,'Mes résultats',results)}button(n,'Mon compte',account)}
+async function account(){
+ shell();let s=section('Mon compte');let {user}=await unwrap(db.auth.getUser());
+ el('p',name(profile),s);el('p',user.email,s);
+ let current=field(s,'Mot de passe actuel','password'),p=field(s,'Nouveau mot de passe','password'),c=field(s,'Confirmer le nouveau mot de passe','password');
+ current.autocomplete='current-password';p.autocomplete=c.autocomplete='new-password';
+ button(s,'Modifier mon mot de passe',async()=>{
+ if(!current.value)throw Error('Saisissez votre mot de passe actuel.');
+ if(p.value.length<12||new TextEncoder().encode(p.value).length>72)throw Error('Mot de passe : 12 caractères minimum, 72 octets maximum.');
+ if(p.value!==c.value)throw Error('Les mots de passe ne correspondent pas.');
+ if(p.value===current.value)throw Error('Choisissez un mot de passe différent.');
+ await unwrap(db.auth.signInWithPassword({email:user.email,password:current.value}));
+ await unwrap(db.auth.updateUser({password:p.value}));
+ current.value=p.value=c.value='';await unwrap(db.auth.signOut());data={};login();msg('Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.');
+ },true);
+}
 async function dashboard(){await load();shell();let g=el('div');g.className='grid';for(let [t,v] of [['Examens attribués',data.assignments.length],['En attente de correction',data.attempts.filter(t=>t.status==='submitted').length],['Résultats validés',data.results.length]]){let s=section(t,g);el('h1',v,s)}if(profile.role==='agent')renderAgent();else{let s=section('Direction');button(s,'Corriger les examens',corrections,true);button(s,'Attribuer un examen',assignments)}}
 async function agentExams(){await load();shell();renderAgent()}
 function renderAgent(){let s=section('Mes examens officiels');if(!data.assignments.length)el('p','Aucun examen attribué.',s);for(let a of data.assignments){let t=data.attempts.filter(t=>t.assignment_id===a.id),c=el('section',null,s);el('h3',title(a),c);el('p',`Échéance : ${date(a.due_date)} • ${t.length}/${a.max_attempts} tentative(s)`,c);for(let x of t)el('p',`${date(x.started_at)} — ${status(x.status)}`,c);if((!a.due_date||new Date(a.due_date)>=new Date())&&(t.some(x=>x.status==='in_progress')||t.length<a.max_attempts)&&!t.some(x=>x.status==='submitted'))button(c,t.some(x=>x.status==='in_progress')?'Reprendre':'Commencer',()=>exam(a),true)}}
@@ -45,7 +60,7 @@ let {data:created,error}=await db.functions.invoke('create-agent',{headers:{Auth
 if(error){let detail;try{detail=await error.context?.json()}catch{}throw Error(detail?.error||error.message||'Création impossible.');}
 if(!created?.success)throw Error(created?.error||'Création non confirmée. Vérifiez la liste des agents avant de réessayer.');
 pwNew.value='';
-try{await agents();msg('Agent créé avec succès : '+first_name+' '+last_name+'.')}catch{msg('Agent créé avec succès. Actualisez la liste des agents.');}
+try{await agents();let confirmation=el('p','Agent créé avec succès : '+first_name+' '+last_name+'.',root.querySelector('section')||root);confirmation.setAttribute('role','status');msg(confirmation.textContent);}catch{msg('Agent créé avec succès. Actualisez la liste des agents.');}
 }finally{createButton.disabled=false;}
 },true);
 let f=section('Associer un compte Supabase existant');el('p','Créer d’abord le compte dans Authentication > Users, puis copier son UID.',f);let uid=field(f,'UID'),first=field(f,'Prénom'),last=field(f,'Nom');button(f,'Créer le profil',async()=>{await rpc('register_agent_profile',{p_user_id:uid.value.trim(),p_first_name:first.value,p_last_name:last.value});await agents()},true)}
