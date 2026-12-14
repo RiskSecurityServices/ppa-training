@@ -1,9 +1,16 @@
-const CACHE = 'risk-training-v4';
+const CACHE = 'risk-training-v5';
 
 const OFFLINE_FILES = [
   './ppa.html',
   './icon.png',
-  './manifest.json'
+  './manifest.json',
+  './manifest.json?v=2',
+  './apple-touch-icon.png?v=2',
+  './icon-192.png?v=2',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', event => {
