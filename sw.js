@@ -1,4 +1,4 @@
-const CACHE = 'risk-training-v3';
+const CACHE = 'risk-training-v4';
 
 const OFFLINE_FILES = [
   './ppa.html',
